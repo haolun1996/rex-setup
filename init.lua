@@ -4,9 +4,28 @@
 rex.bind("cmd+k", "com.superlogical.terminal.clear")
 rex.bind("shift+cmd+k", "session.switch")
 
-local HOME      = os.getenv("HOME")
-local WORKSPACE = HOME .. "/WorkSpace"
-local SHELL     = "com.superlogical.terminal.shell"
+local HOME  = os.getenv("HOME")
+local SHELL = "com.superlogical.terminal.shell"
+
+local function expand(path)
+  return (path:gsub("^~", HOME))
+end
+
+-- Folders are per machine: install.sh asks for them and writes
+-- ~/.config/rex/folders.lua, which is not in git. Without it, everything uses ~.
+--   default_dir:   where new tabs and splits start
+--   project_roots: folders listed in the cmd+t picker, with their sub-folders
+local folders = { default_dir = "~", project_roots = { "~" } }
+do
+  local ok, user = pcall(dofile, HOME .. "/.config/rex/folders.lua")
+  if ok and type(user) == "table" then
+    folders.default_dir   = user.default_dir or folders.default_dir
+    folders.project_roots = user.project_roots or folders.project_roots
+  end
+end
+local DEFAULT_DIR   = expand(folders.default_dir)
+local PROJECT_ROOTS = {}
+for i, root in ipairs(folders.project_roots) do PROJECT_ROOTS[i] = expand(root) end
 
 -- Open a new tab in `path`, labelled `label`, and switch the app to it.
 local function open_tab(ctx, path, label)
@@ -25,25 +44,32 @@ local function open_tab(ctx, path, label)
   end
 end
 
--- cmd+t: pick a project under ~/WorkSpace or ~/SelfWorkSpace and open it in a new tab.
--- The first item is ~/WorkSpace itself, so cmd+t then Enter gives a plain tab.
--- Escape cancels without opening a tab.
-local PROJECT_ROOTS = { WORKSPACE, HOME .. "/SelfWorkSpace" }
+-- cmd+t: pick a project and open it in a new tab.
+-- The list starts with the default folder and each project root, so cmd+t then
+-- Enter gives a plain tab in the default folder. Escape cancels.
 rex.action{
   name  = "open_project",
   title = "Open Project",
   run   = function(ctx, args)
-    local items = {
-      { id = WORKSPACE, title = "WorkSpace", subtitle = "~/WorkSpace", icon = "terminal" },
-      { id = HOME .. "/SelfWorkSpace", title = "SelfWorkSpace", subtitle = "~/SelfWorkSpace", icon = "terminal" },
-    }
+    local items, seen, is_root = {}, {}, {}
+    local function add_root(path)
+      if seen[path] then return end
+      seen[path], is_root[path] = true, true
+      local short = (path:sub(1, #HOME) == HOME) and ("~" .. path:sub(#HOME + 1)) or path
+      items[#items + 1] = { id = path, title = path:match("([^/]+)$") or path,
+                            subtitle = short, icon = "terminal" }
+    end
+    add_root(DEFAULT_DIR)
+    for _, root in ipairs(PROJECT_ROOTS) do add_root(root) end
     for _, root in ipairs(PROJECT_ROOTS) do
       local r = rex.exec({ "ls", "-1p", root })
       if r and r.ok then
         for line in r.stdout:gmatch("[^\n]+") do
           local name = line:match("^(.-)/$")  -- folders only
-          if name and name:sub(1, 1) ~= "." then
-            items[#items + 1] = { id = root .. "/" .. name, title = name, icon = "folder",
+          local path = name and (root .. "/" .. name)
+          if name and name:sub(1, 1) ~= "." and not seen[path] then
+            seen[path] = true
+            items[#items + 1] = { id = path, title = name, icon = "folder",
                                   detail = root:match("([^/]+)$") }
           end
         end
@@ -51,24 +77,23 @@ rex.action{
     end
     local path = rex.ui.pick{ title = "Open Project", items = items }
     if not path or type(path) ~= "string" then return end
-    local is_root = (path == WORKSPACE or path == HOME .. "/SelfWorkSpace")
-    open_tab(ctx, path, (not is_root) and path:match("([^/]+)$") or nil)
+    open_tab(ctx, path, (not is_root[path]) and path:match("([^/]+)$") or nil)
   end,
 }
 rex.bind("cmd+t", "open_project")
 rex.bind("shift+cmd+o", "open_project")
 
--- Plain new tab in ~/WorkSpace, no picker (in the command palette as "New Tab in WorkSpace").
+-- Plain new tab in the default folder, no picker (command palette: "New Tab in Default Folder").
 rex.action{
   name  = "new_tab_workspace",
-  title = "New Tab in WorkSpace",
-  run   = function(ctx, args) open_tab(ctx, WORKSPACE) end,
+  title = "New Tab in Default Folder",
+  run   = function(ctx, args) open_tab(ctx, DEFAULT_DIR) end,
 }
 
--- Splits also start in ~/WorkSpace.
+-- Splits also start in the default folder.
 rex.action{
   name  = "split_workspace",
-  title = "Split Pane in WorkSpace",
+  title = "Split Pane in Default Folder",
   args  = { dir = "string" },  -- right | left | down | up
   run   = function(ctx, args)
     local horiz  = (args.dir == "right" or args.dir == "left")
@@ -78,7 +103,7 @@ rex.action{
       direction = horiz and "horizontal" or "vertical",
       side      = before and "before" or "after",
       focus     = true,
-      layout    = rex.layout.block{ flavor = SHELL, options = { cwd = WORKSPACE } },
+      layout    = rex.layout.block{ flavor = SHELL, options = { cwd = DEFAULT_DIR } },
     }
     if err ~= nil then error(err, 0) end
   end,
@@ -88,5 +113,5 @@ rex.bind("shift+cmd+d",     "split_workspace", { dir = "down" })
 rex.bind("shift+cmd+left",  "split_workspace", { dir = "left" })
 rex.bind("shift+cmd+up",    "split_workspace", { dir = "up" })
 
--- Let Rex auto-resume Claude Code sessions in these folders after a restart.
-rex.set("resume.trust.claude.dir", { "~/WorkSpace", "~/SelfWorkSpace" })
+-- Let Rex auto-resume Claude Code sessions in the project folders after a restart.
+rex.set("resume.trust.claude.dir", PROJECT_ROOTS)
