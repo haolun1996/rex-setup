@@ -2,16 +2,18 @@
 """Export or import Rex for Mac's appearance settings (theme, font, cursor, window look).
 
 Rex keeps these in its app preferences (com.superlogical.rex), not in a file.
-  python3 sync_settings.py export   # Mac -> settings.plist (+ Ghostty theme files)
+  python3 sync_settings.py export   # Mac -> repo: settings.plist, themes/, init.lua
   python3 sync_settings.py import   # settings.plist -> Mac  (quit Rex first)
 Only the keys below are synced; machine state such as open sessions is left alone.
 """
-import json, os, plistlib, subprocess, sys
+import json, os, plistlib, shutil, subprocess, sys
 
 DOMAIN = "com.superlogical.rex"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS = os.path.join(HERE, "settings.plist")
 THEMES_DIR = os.path.join(HERE, "themes")
+LIVE_INIT = os.path.expanduser("~/.config/rex/init.lua")
+REPO_INIT = os.path.join(HERE, "init.lua")
 
 # Workspace.* keys that are state, not preferences.
 SKIP = {"Workspace.lastFocusedSession", "Workspace.programActivitySeen",
@@ -61,6 +63,9 @@ def export():
         plistlib.dump(subset, f, sort_keys=True)
     write_ghostty_themes(prefs)
     print(f"Exported {len(subset)} settings to {SETTINGS}")
+    if os.path.exists(LIVE_INIT) and not os.path.samefile(LIVE_INIT, REPO_INIT):
+        shutil.copyfile(LIVE_INIT, REPO_INIT)
+        print(f"Copied {LIVE_INIT} to {REPO_INIT}")
 
 
 def rex_running():

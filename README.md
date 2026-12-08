@@ -5,10 +5,10 @@ theme (Catppuccin Mocha / Latte), font and appearance.
 
 | File | What it is |
 | --- | --- |
-| `init.lua` | Rex config. `~/.config/rex/init.lua` is a symlink to it. |
+| `init.lua` | Rex config. `install.sh` copies it to `~/.config/rex/init.lua`. |
 | `settings.plist` | Theme, font, cursor and window appearance, exported from Rex's app preferences. |
 | `themes/` | The custom themes as Ghostty theme files (readable; importable via Settings → Themes → Import Theme). |
-| `sync_settings.py` | Exports / imports `settings.plist`. |
+| `sync_settings.py` | `export` saves your current Rex setup into the repo; `import` loads the appearance settings. |
 | `install.sh` | Sets up a new Mac from this repo. |
 
 ## New Mac
@@ -24,12 +24,16 @@ new-tab, split and project-picker shortcuts open there.
 
 ## After changing things
 
-- **init.lua**: edit either path (it's the same file), run `rex config reload`, then commit.
-- **Theme / font / appearance changed in Rex Settings**:
-  ```sh
-  python3 sync_settings.py export
-  git commit -am "Update Rex appearance"
-  ```
+After editing `~/.config/rex/init.lua` (then `rex config reload`) or changing the
+theme / font / appearance in Rex Settings, save it all back to the repo:
+
+```sh
+cd ~/SelfWorkSpace/rex-setup
+python3 sync_settings.py export   # copies init.lua + exports settings and themes
+git commit -am "Update Rex setup" && git push
+```
+
+On another Mac, `git pull` then `./install.sh` (with Rex quit) to get the changes.
 
 ## What init.lua does
 
