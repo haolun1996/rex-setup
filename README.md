@@ -1,4 +1,4 @@
-# rex-config
+# rex-setup
 
 My [Rex](https://www.superlogical.com/rex) terminal setup: key bindings, custom actions,
 theme (Catppuccin Mocha / Latte), font and appearance.
@@ -14,9 +14,9 @@ theme (Catppuccin Mocha / Latte), font and appearance.
 ## New Mac
 
 ```sh
-git clone <this repo> ~/SelfWorkSpace/rex-config
+git clone https://github.com/haolun1996/rex-setup.git ~/SelfWorkSpace/rex-setup
 # Quit Rex first (Cmd+Q) so the appearance settings can be imported
-~/SelfWorkSpace/rex-config/install.sh
+~/SelfWorkSpace/rex-setup/install.sh
 ```
 
 Then open Rex. `~/WorkSpace` and `~/SelfWorkSpace` should exist, since the
